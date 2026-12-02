@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#fff4ec" />
+  <meta name="description" content="Squish & Wax Studio — Jeu web 3D tactile ASMR mobile-first avec squishies à mémoire de forme, beurre fondant et cire à cacheter." />
+  <title>Squish &amp; Wax Studio — Atelier ASMR 3D</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="studio-shell" id="studio-shell">
+    <canvas id="studio-canvas" aria-label="Plan de travail 3D interactif Squish and Wax Studio"></canvas>
+
+    <!-- Barre supérieure discrète -->
+    <header class="top-bar" aria-label="Contrôles de l'atelier">
+      <div class="brand-chip" aria-live="polite">
+        <span class="brand-dot" id="brand-dot"></span>
+        <div class="brand-text">
+          <h1 class="brand-title">Squish &amp; Wax</h1>
+          <span class="brand-subtitle" id="active-object-label">Nuage Kawaii • Mousse</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="pill-btn icon-pill" id="btn-mode-toggle" aria-pressed="false" title="Basculer entre Interaction et Caméra libre">
+          <svg class="icon" id="icon-mode-touch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" />
+            <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" />
+            <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" />
+            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+          </svg>
+          <svg class="icon hidden" id="icon-mode-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3.6 9h16.8" />
+            <path d="M3.6 15h16.8" />
+            <path d="M11.5 3a17 17 0 0 0 0 18" />
+            <path d="M12.5 3a17 17 0 0 1 0 18" />
+          </svg>
+          <span class="pill-label" id="mode-toggle-label">Modeler</span>
+        </button>
+
+        <button type="button" class="pill-btn icon-only" id="btn-reset" aria-label="Nouvel objet intact" title="Réinitialiser / Neuf">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+
+        <button type="button" class="pill-btn icon-only" id="btn-audio" aria-pressed="true" aria-label="Activer ou couper le son ASMR" title="Audio ASMR">
+          <svg class="icon" id="icon-audio-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <svg class="icon hidden" id="icon-audio-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Indication tactile légère qui disparaît au premier geste -->
+    <div class="gesture-hint" id="gesture-hint" role="status">
+      Touchez et glissez pour modeler
+    </div>
+
+    <!-- Sous-option motif de sceau (visible uniquement avec l'outil Sceau) -->
+    <div class="stamp-motif-bar hidden" id="stamp-motif-bar" role="group" aria-label="Motif du sceau">
+      <button type="button" class="motif-pill active" data-motif="star" aria-pressed="true">
+        <span aria-hidden="true">★</span> Étoile
+      </button>
+      <button type="button" class="motif-pill" data-motif="heart" aria-pressed="false">
+        <span aria-hidden="true">♥</span> Cœur
+      </button>
+    </div>
+
+    <!-- Barre inférieure tactile minimaliste -->
+    <nav class="bottom-dock" aria-label="Sélection des matières et outils">
+      <!-- Ligne 1 : Variantes de la catégorie sélectionnée -->
+      <div class="variant-strip" id="variant-strip" role="listbox" aria-label="Choix de l'objet"></div>
+
+      <!-- Ligne 2 : Catégories + Outils -->
+      <div class="dock-main">
+        <div class="segmented-group" id="category-group" role="tablist" aria-label="Matières">
+          <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-category="squishy">
+            <span class="swatch swatch-squishy"></span>
+            <span>Squishy</span>
+          </button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-category="butter">
+            <span class="swatch swatch-butter"></span>
+            <span>Beurre</span>
+          </button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-category="wax">
+            <span class="swatch swatch-wax"></span>
+            <span>Cire</span>
+          </button>
+        </div>
+
+        <div class="dock-divider" aria-hidden="true"></div>
+
+        <div class="tool-group" id="tool-group" role="radiogroup" aria-label="Outils">
+          <button type="button" class="tool-btn active" role="radio" aria-checked="true" data-tool="finger" title="Doigt">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 11V4a2 2 0 0 0-4 0v9" />
+              <path d="M12 9a2 2 0 0 1 4 0v2" />
+              <path d="M16 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-2.5a5.5 5.5 0 0 1-4.8-2.8l-1.9-3.4a1.7 1.7 0 0 1 2.7-2l1.5 1.4" />
+            </svg>
+            <span class="tool-label">Doigt</span>
+          </button>
+
+          <button type="button" class="tool-btn" role="radio" aria-checked="false" data-tool="stamp" title="Presse / Sceau">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a3 3 0 0 0-3 3c0 1.4.8 2.4 1 3.5.2.9-.2 1.8-1 2.5H15c-.8-.7-1.2-1.6-1-2.5.2-1.1 1-2.1 1-3.5a3 3 0 0 0-3-3z" />
+              <rect x="5" y="12" width="14" height="4" rx="1.5" />
+              <path d="M6 19h12" />
+            </svg>
+            <span class="tool-label">Sceau</span>
+          </button>
+
+          <button type="button" class="tool-btn" role="radio" aria-checked="false" data-tool="knife" title="Couteau / Spatule">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19.5 4.5 10 14l-2-2 9.5-9.5a2.12 2.12 0 0 1 3 3Z" />
+              <path d="m8 12-4.5 4.5a2.12 2.12 0 0 0 3 3L11 15" />
+            </svg>
+            <span class="tool-label">Lame</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
