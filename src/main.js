@@ -7,7 +7,7 @@ import {
   createKnifeToolMesh,
   createFingerCursorMesh,
 } from './objects.js';
-import { MeshDeformer, ShavingSystem } from './deform.js';
+import { MeshDeformer, ShavingSystem, WaxShellSystem } from './deform.js';
 import { AsmrAudioEngine } from './audio.js';
 
 // --- État principal du studio ---
@@ -32,15 +32,18 @@ const knifeToolMesh = createKnifeToolMesh();
 const fingerCursorMesh = createFingerCursorMesh();
 studio.scene.add(stampToolMesh, knifeToolMesh, fingerCursorMesh);
 
-// Objet actif & déformateur
+// Objet actif, déformateur & système de coque de cire
 let currentObj = null;
 let deformer = null;
+let waxShell = null;
 
-// Animation de rebond à l'apparition / réinitialisation
+// Animation de rebond à l'apparition / trempage
 let spawnAnim = {
   active: false,
   t: 0,
   duration: 0.52,
+  dropHeight: 0.55,
+  bounceAmp: 0.14,
 };
 
 // État d'interaction tactile
@@ -83,6 +86,10 @@ const ui = {
   variantStrip: document.getElementById('variant-strip'),
   categoryGroup: document.getElementById('category-group'),
   toolGroup: document.getElementById('tool-group'),
+  btnDipWax: document.getElementById('btn-dip-wax'),
+  waxLayerCount: document.getElementById('wax-layer-count'),
+  btnFrostWax: document.getElementById('btn-frost-wax'),
+  frostWaxLabel: document.getElementById('frost-wax-label'),
   btnModeToggle: document.getElementById('btn-mode-toggle'),
   iconModeTouch: document.getElementById('icon-mode-touch'),
   iconModeCamera: document.getElementById('icon-mode-camera'),
@@ -112,10 +119,19 @@ function hideHint() {
   ui.gestureHint.classList.add('is-hidden');
 }
 
-/**
- * Libère proprement les ressources GPU de l'objet précédent.
- */
+function triggerBounceAnim(dropHeight = 0.55, bounceAmp = 0.14, duration = 0.52) {
+  spawnAnim.active = true;
+  spawnAnim.t = 0;
+  spawnAnim.dropHeight = dropHeight;
+  spawnAnim.bounceAmp = bounceAmp;
+  spawnAnim.duration = duration;
+}
+
 function disposeObject(obj) {
+  if (waxShell) {
+    waxShell.dispose();
+    waxShell = null;
+  }
   if (!obj) return;
   studio.scene.remove(obj.root);
   obj.root.traverse((child) => {
@@ -146,17 +162,15 @@ function loadStudioObject(objectId, playSound = true) {
 
   studio.scene.add(built.root);
   deformer = new MeshDeformer(built.mesh, built.meta.mode, built.attachments);
+  waxShell = new WaxShellSystem(studio.scene, built.root, deformer, built.meta.waxDipColor);
 
   shavings.setStyle(built.meta.shavingColor, built.meta.materialKind === 'wax');
   studio.setTheme(built.meta.category);
 
-  // Déclencher l'animation de rebond
-  spawnAnim.active = true;
-  spawnAnim.t = 0;
+  triggerBounceAnim(0.55, 0.14, 0.52);
   built.root.position.y = 0.55;
   built.root.scale.set(0.84, 1.18, 0.84);
 
-  // Réinitialiser les outils actifs
   pointer.isDown = false;
   pointer.activeId = null;
   pointer.stampActive = false;
@@ -176,9 +190,9 @@ function resetCurrentObject() {
   if (!deformer || !currentObj) return;
   shavings.clear();
   deformer.reset();
+  if (waxShell) waxShell.reset();
 
-  spawnAnim.active = true;
-  spawnAnim.t = 0;
+  triggerBounceAnim(0.45, 0.13, 0.48);
   currentObj.root.position.y = 0.45;
   currentObj.root.scale.set(0.86, 1.16, 0.86);
 
@@ -187,6 +201,7 @@ function resetCurrentObject() {
   ui.btnReset.classList.add('is-popping');
 
   audio.triggerResetPop();
+  syncUI();
 }
 
 // --- Synchronisation de l'interface tactile ---
@@ -224,27 +239,43 @@ function renderVariantStrip() {
   }
 }
 
+function syncWaxUI() {
+  const layers = waxShell ? waxShell.layers : 0;
+  const maxLayers = waxShell ? waxShell.maxLayers : 5;
+  const hasShell = waxShell ? waxShell.hasIntactShell() : false;
+  const frosted = waxShell ? waxShell.frosted : false;
+
+  ui.waxLayerCount.textContent = `${layers}/${maxLayers}`;
+  ui.btnDipWax.classList.toggle('has-layers', layers > 0);
+  if (currentObj?.meta.waxDipColor && layers > 0) {
+    ui.waxLayerCount.style.backgroundColor = currentObj.meta.waxDipColor;
+  } else {
+    ui.waxLayerCount.style.backgroundColor = '';
+  }
+
+  ui.btnFrostWax.disabled = !hasShell;
+  ui.btnFrostWax.setAttribute('aria-pressed', String(hasShell && frosted));
+  ui.frostWaxLabel.textContent = hasShell && frosted ? 'Givré' : 'Givrer';
+}
+
 function syncUI() {
   const meta = currentObj?.meta || OBJECT_CATALOG[0];
 
   ui.brandDot.style.backgroundColor = meta.swatch;
   ui.activeLabel.textContent = meta.subtitle;
 
-  // Onglets catégories
   for (const btn of ui.categoryGroup.querySelectorAll('.seg-btn')) {
     const active = btn.dataset.category === state.category;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   }
 
-  // Outils
   for (const btn of ui.toolGroup.querySelectorAll('.tool-btn')) {
     const active = btn.dataset.tool === state.tool;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-checked', String(active));
   }
 
-  // Barre de motif du sceau
   const showMotif = state.tool === 'stamp' && !state.cameraFree;
   ui.stampMotifBar.classList.toggle('hidden', !showMotif);
   for (const btn of ui.stampMotifBar.querySelectorAll('.motif-pill')) {
@@ -253,19 +284,18 @@ function syncUI() {
     btn.setAttribute('aria-pressed', String(active));
   }
 
-  // Bouton mode Caméra / Modeler
   ui.btnModeToggle.setAttribute('aria-pressed', String(state.cameraFree));
   ui.iconModeTouch.classList.toggle('hidden', state.cameraFree);
   ui.iconModeCamera.classList.toggle('hidden', !state.cameraFree);
   ui.modeToggleLabel.textContent = state.cameraFree ? 'Caméra' : 'Modeler';
   canvas.classList.toggle('mode-interact', !state.cameraFree);
 
-  // Audio
   const muted = audio.isMuted();
   ui.btnAudio.setAttribute('aria-pressed', String(!muted));
   ui.iconAudioOn.classList.toggle('hidden', muted);
   ui.iconAudioOff.classList.toggle('hidden', !muted);
 
+  syncWaxUI();
   renderVariantStrip();
 }
 
@@ -316,6 +346,43 @@ ui.stampMotifBar.addEventListener('click', (e) => {
   syncUI();
 });
 
+// Bouton "Tremper Cire" (1 à 5 couches)
+ui.btnDipWax.addEventListener('click', () => {
+  audio.unlock();
+  if (!waxShell) return;
+
+  const { layers, changed } = waxShell.dipLayer();
+  if (changed) {
+    audio.triggerWaxDip(layers);
+    triggerBounceAnim(0.14, 0.075, 0.34);
+    if (layers === 1) {
+      showHint('Cire tiède (1/5) • Touchez ou cliquez sur Givrer !', 2600);
+    } else if (layers === 5) {
+      showHint('Coque épaisse (5/5) • Givrez-la pour un gros craquage !', 2600);
+    }
+  } else {
+    audio.triggerUiTap(0.85);
+    showHint('Maximum 5 couches atteint • Cliquez sur Givrer !', 2000);
+  }
+  syncWaxUI();
+});
+
+// Bouton "Givrer (Rendre cassant)"
+ui.btnFrostWax.addEventListener('click', () => {
+  audio.unlock();
+  if (!waxShell || !waxShell.hasIntactShell()) return;
+
+  const isNowFrosted = waxShell.toggleFrost();
+  if (isNowFrosted) {
+    audio.triggerFrostChill();
+    showHint('Coque givrée ! Appuyez pour faire craquer la cire', 2600);
+  } else {
+    audio.triggerUiTap(0.95);
+    showHint('Cire réchauffée • Elle redevient molle', 1900);
+  }
+  syncWaxUI();
+});
+
 ui.btnModeToggle.addEventListener('click', () => {
   audio.unlock();
   state.cameraFree = !state.cameraFree;
@@ -360,7 +427,10 @@ function updatePointerNdc(clientX, clientY) {
 function raycastActiveObject() {
   if (!currentObj) return null;
   raycaster.setFromCamera(pointer.ndc, studio.camera);
-  const hits = raycaster.intersectObject(currentObj.mesh, false);
+  const targets = waxShell && waxShell.hasIntactShell()
+    ? [waxShell.shellMesh, currentObj.mesh]
+    : [currentObj.mesh];
+  const hits = raycaster.intersectObjects(targets, false);
   return hits.length > 0 ? hits[0] : null;
 }
 
@@ -371,8 +441,8 @@ function raycastHorizontalPlane(yHeight, outVec) {
 }
 
 function getWorldHitNormal(hit, outNormal) {
-  if (hit.face) {
-    outNormal.copy(hit.face.normal).transformDirection(currentObj.mesh.matrixWorld).normalize();
+  if (hit.face && hit.object) {
+    outNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).normalize();
   } else {
     outNormal.set(0, 1, 0);
   }
@@ -380,8 +450,8 @@ function getWorldHitNormal(hit, outNormal) {
 }
 
 function endPointerInteraction() {
-  if (pointer.isDown && currentObj?.meta.mode === 'elastic' && deformer?.maxSquishDepth > 0.25) {
-    audio.triggerSquishRelease(deformer.maxSquishDepth);
+  if (pointer.isDown && deformer?.isElasticLike() && deformer.maxSquishDepth > 0.22) {
+    audio.triggerSquishRelease(deformer.maxSquishDepth, currentObj?.meta.mode === 'taba');
   }
 
   pointer.isDown = false;
@@ -389,6 +459,10 @@ function endPointerInteraction() {
   pointer.hasHit = false;
   pointer.hasPrevKnife = false;
   pointer.speed = 0;
+
+  if (waxShell) {
+    waxShell.resetStress();
+  }
 
   if (pointer.stampActive) {
     pointer.stampActive = false;
@@ -424,7 +498,7 @@ canvas.addEventListener('pointerdown', (e) => {
   try {
     canvas.setPointerCapture(e.pointerId);
   } catch (_) {
-    // Ignorer si capture indisponible
+    // Ignorer si indisponible
   }
 
   canvas.classList.add('is-dragging');
@@ -432,7 +506,6 @@ canvas.addEventListener('pointerdown', (e) => {
   const hit = raycastActiveObject();
 
   if (state.tool === 'stamp') {
-    // Le sceau peut cibler l'objet directement ou la planche tout près
     let targetPt = null;
     if (hit) {
       targetPt = hit.point.clone();
@@ -485,7 +558,6 @@ canvas.addEventListener('pointermove', (e) => {
   pointer.speed = THREE.MathUtils.lerp(pointer.speed, Math.min(1, ndcDelta * 26), 0.45);
 
   if (state.tool === 'stamp') {
-    // Permet d'ajuster légèrement la position du sceau tant qu'il n'est pas enfoncé à fond
     if (pointer.stampActive && !pointer.stampTouchedSurface) {
       const hit = raycastActiveObject();
       if (hit) {
@@ -517,9 +589,17 @@ canvas.addEventListener('pointermove', (e) => {
       } else {
         const moveDist = currLocal.distanceTo(pointer.prevKnifeLocal);
         if (moveDist > 0.012) {
+          // Si la coque est givrée, la lame fait éclater les écailles sur son passage
+          if (waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
+            const crackRes = waxShell.interactFrostedShell(currLocal, 0.34, 0.04, true);
+            if (crackRes.crackedCount > 0) {
+              audio.triggerWaxCrack(crackRes.crackedCount, waxShell.layers);
+              syncWaxUI();
+            }
+          }
+
           const carved = deformer.applyKnifeSlice(pointer.prevKnifeLocal, currLocal, 0.19, 0.28);
 
-          // Orientation fluide de la lame le long du geste
           const dirX = currLocal.x - pointer.prevKnifeLocal.x;
           const dirZ = currLocal.z - pointer.prevKnifeLocal.z;
           if (Math.hypot(dirX, dirZ) > 0.008) {
@@ -532,7 +612,6 @@ canvas.addEventListener('pointermove', (e) => {
           knifeToolMesh.position.lerp(worldPt, 0.65);
           knifeToolMesh.rotation.y = pointer.knifeYaw;
 
-          // Copeaux / lamelles tombant sur la planche (Mode Beurre & Cire)
           if (currentObj.meta.mode === 'plastic' && carved > 0.04) {
             pointer.knifeSliceAccum += moveDist;
             if (pointer.knifeSliceAccum >= 0.15) {
@@ -543,10 +622,9 @@ canvas.addEventListener('pointermove', (e) => {
             }
           }
 
-          // Audio ASMR de coupe
           const sliceIntensity = Math.min(1, moveDist * 9 + carved * 0.5);
-          if (currentObj.meta.mode === 'elastic') {
-            audio.updateSquish(sliceIntensity, carved);
+          if (deformer.isElasticLike()) {
+            audio.updateSquish(sliceIntensity, carved, currentObj.meta.mode === 'taba');
           } else if (currentObj.meta.materialKind === 'wax') {
             audio.updateWaxPress(0.35, sliceIntensity);
           } else {
@@ -588,7 +666,6 @@ canvas.addEventListener('pointercancel', (e) => {
   }
 });
 
-// Empêcher tout scroll/zoom accidentel sur iOS Safari
 canvas.addEventListener(
   'touchmove',
   (e) => {
@@ -603,6 +680,30 @@ window.addEventListener('resize', () => {
   studio.resize();
 });
 
+/**
+ * Applique la pression du doigt sur le cœur mou (Slow-Rise, Taba ou Plastique).
+ */
+function applyCoreFingerPress(localPt, localNorm, dt, strengthScale = 1.0) {
+  const mode = currentObj.meta.mode;
+  const hasWarmWax = waxShell && waxShell.hasIntactShell() && !waxShell.frosted;
+
+  if (mode === 'slow-rise' || mode === 'taba') {
+    const isTaba = mode === 'taba';
+    const depth = deformer.applySquish(localPt, localNorm, 0.56, 0.36 * strengthScale, dt);
+    if (hasWarmWax) {
+      audio.updateWaxPress(0.22 + depth * 0.35, pointer.speed);
+    }
+    audio.updateSquish(Math.max(0.16, pointer.speed), depth, isTaba);
+  } else {
+    const energy = deformer.applyPlasticPress(localPt, localNorm, 0.44, 0.28 * strengthScale, dt);
+    if (currentObj.meta.materialKind === 'wax' || hasWarmWax) {
+      audio.updateWaxPress(0.32 + energy * 0.5, pointer.speed);
+    } else {
+      audio.updateButterSlice(Math.max(0.18, pointer.speed + energy * 0.4), false);
+    }
+  }
+}
+
 // --- Boucle principale 60 FPS ---
 let lastTime = performance.now();
 
@@ -611,13 +712,12 @@ function animate(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  // 1. Animation de rebond kawaii lors d'un nouvel objet
+  // 1. Animation de rebond (nouvel objet / trempage)
   if (spawnAnim.active && currentObj) {
     spawnAnim.t += dt;
     const p = Math.min(1, spawnAnim.t / spawnAnim.duration);
-    // Descente rapide + rebond élastique doux
-    const drop = Math.pow(1 - Math.min(1, p * 2.2), 2) * 0.55;
-    const bounce = Math.sin(p * Math.PI * 3.0) * Math.exp(-p * 5.2) * 0.14;
+    const drop = Math.pow(1 - Math.min(1, p * 2.2), 2) * spawnAnim.dropHeight;
+    const bounce = Math.sin(p * Math.PI * 3.0) * Math.exp(-p * 5.2) * spawnAnim.bounceAmp;
     currentObj.root.position.y = drop;
     currentObj.root.scale.set(1 + bounce, 1 - bounce * 1.15, 1 + bounce);
 
@@ -629,63 +729,100 @@ function animate(now) {
   }
 
   // 2. Application continue des outils pendant l'appui
+  let isHoldingCore = false;
+
   if (currentObj && deformer && !state.cameraFree) {
     if (pointer.isDown && state.tool === 'finger' && pointer.hasHit) {
       const localPt = currentObj.mesh.worldToLocal(_vecA.copy(pointer.hitPoint));
-      // Normale en repère local
       const localNorm = _vecB.copy(pointer.hitNormal).normalize();
 
-      if (currentObj.meta.mode === 'elastic') {
-        const depth = deformer.applySquish(localPt, localNorm, 0.54, 0.34, dt);
-        audio.updateSquish(Math.max(0.22, pointer.speed), depth);
-      } else {
-        const energy = deformer.applyPlasticPress(localPt, localNorm, 0.42, 0.28, dt);
-        if (currentObj.meta.materialKind === 'wax') {
-          audio.updateWaxPress(0.32 + energy * 0.5, pointer.speed);
+      // Vérifie si une coque de cire GIVRÉE recouvre cette zone
+      if (waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
+        const crackRes = waxShell.interactFrostedShell(localPt, 0.46, dt, false);
+
+        if (crackRes.resisting) {
+          // Fraction de seconde de résistance craquante avant rupture
+          audio.triggerFrostStress();
+          applyCoreFingerPress(localPt, localNorm, dt, 0.12);
+          isHoldingCore = true;
+        } else if (crackRes.crackedCount > 0) {
+          // CRAC ! Les écailles givrées éclatent et révèlent le cœur mou
+          audio.triggerWaxCrack(crackRes.crackedCount, waxShell.layers);
+          applyCoreFingerPress(localPt, localNorm, dt, 1.0);
+          isHoldingCore = true;
+          syncWaxUI();
         } else {
-          audio.updateButterSlice(Math.max(0.18, pointer.speed + energy * 0.4), false);
+          // Zone déjà fissurée -> pression directe sur le squishy / beurre dessous
+          applyCoreFingerPress(localPt, localNorm, dt, 1.0);
+          isHoldingCore = true;
         }
+      } else {
+        // Pas de cire OU cire tiède (s'enfonce mollement avec l'objet sans casser)
+        applyCoreFingerPress(localPt, localNorm, dt, 1.0);
+        isHoldingCore = true;
       }
+
       pointer.speed *= 0.88;
     }
 
     // Descente verticale de la presse / sceau
     if (state.tool === 'stamp') {
       if (pointer.stampActive) {
-        const minY = currentObj.meta.mode === 'elastic' ? 0.24 : 0.17;
+        const isElastic = deformer.isElasticLike();
+        const minY = isElastic ? 0.24 : 0.17;
         const descentSpeed = pointer.stampY > deformer.restMaxY ? 2.6 : 0.72;
         pointer.stampY = Math.max(minY, pointer.stampY - descentSpeed * dt);
 
         stampToolMesh.visible = true;
         stampToolMesh.position.set(pointer.stampCenter.x, pointer.stampY, pointer.stampCenter.z);
 
-        // Détection du premier contact avec la surface
-        if (!pointer.stampTouchedSurface && pointer.stampY <= deformer.restMaxY + 0.02) {
+        if (!pointer.stampTouchedSurface && pointer.stampY <= deformer.restMaxY + 0.04) {
           pointer.stampTouchedSurface = true;
-          audio.triggerStampContact(currentObj.meta.materialKind === 'wax');
+          audio.triggerStampContact(currentObj.meta.materialKind === 'wax' || waxShell?.hasIntactShell());
         }
 
         const localCenter = currentObj.mesh.worldToLocal(_vecA.copy(pointer.stampCenter));
-        const pressure = deformer.applyStampPress(
-          localCenter,
-          pointer.stampY,
-          0.66,
-          state.stampMotif,
-          dt
-        );
+        localCenter.y = Math.max(0.2, pointer.stampY);
 
-        if (pointer.stampTouchedSurface) {
-          const isStillDescending = pointer.stampY > minY + 0.005;
-          if (currentObj.meta.mode === 'elastic') {
-            audio.updateSquish(isStillDescending ? 0.55 : 0.08, pressure);
-          } else if (currentObj.meta.materialKind === 'wax') {
-            audio.updateWaxPress(isStillDescending ? 0.65 : 0.06, isStillDescending ? 0.35 : 0);
-          } else {
-            audio.updateButterSlice(isStillDescending ? 0.42 : 0.04, false);
+        // Si la coque est givrée, le sceau la fait éclater en grand !
+        let stampBlocked = false;
+        if (pointer.stampTouchedSurface && waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
+          const crackRes = waxShell.interactFrostedShell(localCenter, 0.72, dt, false);
+          if (crackRes.resisting) {
+            audio.triggerFrostStress();
+            stampBlocked = true;
+          } else if (crackRes.crackedCount > 0) {
+            audio.triggerWaxCrack(crackRes.crackedCount + 1, waxShell.layers);
+            syncWaxUI();
+          }
+        }
+
+        if (!stampBlocked) {
+          const pressure = deformer.applyStampPress(
+            localCenter,
+            pointer.stampY,
+            0.66,
+            state.stampMotif,
+            dt
+          );
+          isHoldingCore = true;
+
+          if (pointer.stampTouchedSurface) {
+            const isStillDescending = pointer.stampY > minY + 0.005;
+            if (isElastic) {
+              audio.updateSquish(
+                isStillDescending ? 0.45 : 0.06,
+                pressure,
+                currentObj.meta.mode === 'taba'
+              );
+            } else if (currentObj.meta.materialKind === 'wax') {
+              audio.updateWaxPress(isStillDescending ? 0.65 : 0.06, isStillDescending ? 0.35 : 0);
+            } else {
+              audio.updateButterSlice(isStillDescending ? 0.42 : 0.04, false);
+            }
           }
         }
       } else if (pointer.stampReturning) {
-        // Remontée fluide du sceau au relâchement
         const targetTop = deformer.restMaxY + 0.75;
         pointer.stampY += (targetTop - pointer.stampY) * Math.min(1, dt * 11);
         stampToolMesh.position.set(pointer.stampCenter.x, pointer.stampY, pointer.stampCenter.z);
@@ -696,22 +833,25 @@ function animate(now) {
       }
     }
 
-    // Atténuation douce du son si le couteau reste immobile
     if (pointer.isDown && state.tool === 'knife') {
+      isHoldingCore = true;
       pointer.speed *= 0.82;
       if (pointer.speed < 0.03) {
         audio.silenceContinuous();
       }
     }
 
-    // 3. Mise à jour du maillage (retour lent mémoire de forme + normales + visage kawaii)
-    deformer.update(dt, pointer.isDown);
+    // 3. Mise à jour du maillage (Slow-Rise 5-7s / Taba Jiggle / Plastique) + synchronisation coque
+    const coreMoved = deformer.update(dt, isHoldingCore);
+    if (waxShell) {
+      waxShell.update(dt, coreMoved);
+    }
   }
 
-  // 4. Physique des copeaux tombant sur la planche
+  // 4. Physique des copeaux de coupe
   shavings.update(dt);
 
-  // 5. Scène, lumières et rendu
+  // 5. Scène et rendu
   studio.update(dt);
   studio.renderer.render(studio.scene, studio.camera);
 }

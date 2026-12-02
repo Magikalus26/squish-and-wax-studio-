@@ -98,7 +98,28 @@
       <!-- Ligne 1 : Variantes de la catégorie sélectionnée -->
       <div class="variant-strip" id="variant-strip" role="listbox" aria-label="Choix de l'objet"></div>
 
-      <!-- Ligne 2 : Catégories + Outils -->
+      <!-- Ligne 2 : Enrobage de cire & Givrage (Wax Cracking) -->
+      <div class="wax-action-strip" role="group" aria-label="Enrobage de cire">
+        <button type="button" class="wax-pill" id="btn-dip-wax" title="Enrober l'objet d'une couche de cire (jusqu'à 5)">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+          </svg>
+          <span>Tremper Cire</span>
+          <span class="layer-badge" id="wax-layer-count">0/5</span>
+        </button>
+
+        <button type="button" class="wax-pill wax-pill-frost" id="btn-frost-wax" aria-pressed="false" disabled title="Refroidir la cire pour la rendre cassante">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="2" x2="12" y2="22" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+            <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
+          </svg>
+          <span id="frost-wax-label">Givrer</span>
+        </button>
+      </div>
+
+      <!-- Ligne 3 : Catégories + Outils -->
       <div class="dock-main">
         <div class="segmented-group" id="category-group" role="tablist" aria-label="Matières">
           <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-category="squishy">

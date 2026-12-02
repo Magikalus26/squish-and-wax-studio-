@@ -2,65 +2,85 @@ import * as THREE from 'three';
 
 /**
  * Catalogue complet des objets de Squish & Wax Studio.
+ * 3 comportements du cœur mou :
+ *  - 'slow-rise' : mousse à mémoire de forme (retour très lent 5–7s, linéaire sans rebond)
+ *  - 'taba'      : gel silicone bonbon translucide (aplatissement + gonflement latéral + jiggle)
+ *  - 'plastic'   : beurre & cire (déformation 100% permanente + bourrelets de matière)
  */
 export const OBJECT_CATALOG = [
-  // Mode 1 : Squishy (élastique / mémoire de forme)
+  // Squishies (Mousse Slow-Rise & Gel Taba)
   {
     id: 'squishy-cloud',
     category: 'squishy',
     name: 'Nuage Kawaii',
-    shortName: 'Nuage',
-    subtitle: 'Nuage Kawaii • Mousse',
+    shortName: 'Nuage Mousse',
+    subtitle: 'Nuage Kawaii • Mousse Slow-Rise',
     swatch: '#a8ecd6',
-    mode: 'elastic',
+    mode: 'slow-rise',
     shavingColor: '#a8ecd6',
+    waxDipColor: '#ff9ec2', // glaçage fraise contrastant sur menthe
   },
   {
     id: 'squishy-paw',
     category: 'squishy',
-    name: 'Patte de Chat',
-    shortName: 'Patte',
-    subtitle: 'Patte de Chat • Silicone',
-    swatch: '#ffb8ce',
-    mode: 'elastic',
-    shavingColor: '#ffb8ce',
+    name: 'Patte Taba',
+    shortName: 'Patte Taba',
+    subtitle: 'Patte de Chat • Gel Taba',
+    swatch: '#ff9ec4',
+    mode: 'taba',
+    shavingColor: '#ff9ec4',
+    waxDipColor: '#bda5f5', // cire lavande sur gel sakura
+  },
+  {
+    id: 'squishy-mochi',
+    category: 'squishy',
+    name: 'Mochi Gel',
+    shortName: 'Mochi Taba',
+    subtitle: 'Mochi Bonbon • Gel Taba',
+    swatch: '#ffb78a',
+    mode: 'taba',
+    shavingColor: '#ffb78a',
+    waxDipColor: '#8be0cb', // cire menthe glacée sur gel pêche bonbon
   },
   {
     id: 'squishy-strawberry',
     category: 'squishy',
     name: 'Fraise Dodue',
-    shortName: 'Fraise',
-    subtitle: 'Fraise Dodue • Mousse',
-    swatch: '#ffbfa3',
-    mode: 'elastic',
+    shortName: 'Fraise Mousse',
+    subtitle: 'Fraise Dodue • Mousse Slow-Rise',
+    swatch: '#ff9fa6',
+    mode: 'slow-rise',
     shavingColor: '#ffbfa3',
+    waxDipColor: '#fff1bf', // cire vanille crémeuse sur fraise
   },
 
-  // Mode 2 : Beurre (plastique)
+  // Beurre (100% plastique permanent)
   {
     id: 'butter-block',
     category: 'butter',
     name: 'Motte de Beurre',
     shortName: 'Motte Douce',
-    subtitle: 'Motte de Beurre • Crémeux',
+    subtitle: 'Motte de Beurre • Plastique',
     swatch: '#fff0b3',
     mode: 'plastic',
     materialKind: 'butter',
     shavingColor: '#fff1b8',
+    waxDipColor: '#f5a9c4', // cire rose poudré sur beurre
   },
   {
     id: 'butter-salted',
     category: 'butter',
     name: 'Beurre Demi-Sel',
     shortName: 'Demi-Sel',
-    subtitle: 'Beurre Demi-Sel • Tendre',
+    subtitle: 'Beurre Demi-Sel • Plastique',
     swatch: '#fae28e',
     mode: 'plastic',
     materialKind: 'butter',
     shavingColor: '#fce696',
+    waxDipColor: '#98cff7', // cire bleu ciel sur beurre salé
   },
 
-  // Mode 2 : Cire (plastique + sceau)
+  // Cire (100% plastique permanent + sceau)
   {
     id: 'wax-lavender',
     category: 'wax',
@@ -71,6 +91,7 @@ export const OBJECT_CATALOG = [
     mode: 'plastic',
     materialKind: 'wax',
     shavingColor: '#cbb7f6',
+    waxDipColor: '#ffdf9e', // enrobage miel doré
   },
   {
     id: 'wax-sky',
@@ -82,6 +103,7 @@ export const OBJECT_CATALOG = [
     mode: 'plastic',
     materialKind: 'wax',
     shavingColor: '#9fd7f8',
+    waxDipColor: '#f7adc9', // enrobage rose fraise
   },
   {
     id: 'wax-marbled',
@@ -93,6 +115,7 @@ export const OBJECT_CATALOG = [
     mode: 'plastic',
     materialKind: 'wax',
     shavingColor: '#dfb086',
+    waxDipColor: '#c4aef2', // enrobage lavande douce
   },
 ];
 
@@ -121,7 +144,6 @@ function createWeldedUnitCube(segs = 16) {
     return idx;
   };
 
-  // Définition des 6 faces orientées vers l'extérieur (winding CCW)
   const addFace = (coordFn) => {
     for (let v = 0; v < segs; v++) {
       for (let u = 0; u < segs; u++) {
@@ -135,17 +157,11 @@ function createWeldedUnitCube(segs = 16) {
     }
   };
 
-  // +Z (avant)
   addFace((u, v) => [u, v, segs]);
-  // -Z (arrière)
   addFace((u, v) => [segs - u, v, 0]);
-  // +X (droite)
   addFace((u, v) => [segs, v, segs - u]);
-  // -X (gauche)
   addFace((u, v) => [0, v, u]);
-  // +Y (haut)
   addFace((u, v) => [u, segs, segs - v]);
-  // -Y (bas)
   addFace((u, v) => [u, 0, v]);
 
   const geo = new THREE.BufferGeometry();
@@ -155,7 +171,7 @@ function createWeldedUnitCube(segs = 16) {
 }
 
 /**
- * Projection sphérique uniforme d'un point de cube unitaire (évite le pincement aux pôles).
+ * Projection sphérique uniforme d'un point de cube unitaire.
  */
 function cubeToSphere(x, y, z) {
   const x2 = x * x;
@@ -295,7 +311,6 @@ function createKawaiiFaceAttachments(config) {
     });
   }
 
-  // Petit sourire mignon en arc
   const smileGeo = new THREE.TorusGeometry(eyeRadius * 1.05, eyeRadius * 0.2, 8, 16, Math.PI * 0.78);
   const smile = new THREE.Mesh(smileGeo, eyeMat);
   smile.rotation.z = Math.PI + Math.PI * 0.11;
@@ -310,7 +325,7 @@ function createKawaiiFaceAttachments(config) {
 }
 
 /**
- * Texture procédurale de cire marbrée caramel / crème (sans coutures avec MirroredRepeat).
+ * Texture procédurale de cire marbrée caramel / crème (sans coutures).
  */
 function createMarbledWaxTexture() {
   const size = 512;
@@ -322,10 +337,10 @@ function createMarbledWaxTexture() {
   const d = img.data;
 
   const palette = [
-    [255, 241, 223], // crème vanille
-    [241, 203, 163], // miel doux
-    [216, 154, 106], // caramel pastel
-    [186, 120, 78],  // veine caramel doré
+    [255, 241, 223],
+    [241, 203, 163],
+    [216, 154, 106],
+    [186, 120, 78],
   ];
 
   const samplePalette = (t) => {
@@ -386,7 +401,6 @@ function createStrawberryTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Petits akènes (graines) crème pastel disposés doucement
   ctx.fillStyle = 'rgba(255, 245, 214, 0.82)';
   const cols = 14;
   const rows = 14;
@@ -441,7 +455,6 @@ function buildSquishyCloud() {
   const geo = createWeldedUnitCube(16); // 3072 triangles
   const pos = geo.attributes.position;
 
-  // Lobes organiques pour un nuage dodu kawaii
   const puffs = [
     { x: 0.0, y: 0.36, z: 0.0, r: 0.78 },
     { x: -0.58, y: 0.10, z: 0.04, r: 0.58 },
@@ -452,12 +465,10 @@ function buildSquishyCloud() {
 
   for (let i = 0; i < pos.count; i++) {
     const [sx, sy, sz] = cubeToSphere(pos.getX(i), pos.getY(i), pos.getZ(i));
-    // Direction de base légèrement élargie en X
     const dx = sx * 1.28;
     const dy = sy * 0.88;
     const dz = sz * 0.92;
 
-    // Champ doux inspiré des métaballes pour obtenir des bosses moelleuses
     let radiusBoost = 0;
     for (const p of puffs) {
       const dot = (dx * p.x + dy * p.y + dz * p.z) / (Math.hypot(dx, dy, dz) * Math.max(0.001, Math.hypot(p.x, p.y, p.z)));
@@ -469,7 +480,6 @@ function buildSquishyCloud() {
     let y = dy * (0.92 + radiusBoost * 0.85);
     let z = dz * (0.9 + radiusBoost * 0.65);
 
-    // Base doucement aplatie pour reposer sur la planche
     if (y < -0.44) {
       y = -0.44 + (y + 0.44) * 0.22;
     }
@@ -479,20 +489,21 @@ function buildSquishyCloud() {
 
   finalizeDeformableGeometry(geo, 0.35);
 
+  // Aspect mousse veloutée mate/douce (Slow-Rise)
   const material = new THREE.MeshPhysicalMaterial({
     color: '#a8ecd6',
-    roughness: 0.4,
+    roughness: 0.46,
     metalness: 0.0,
-    transmission: 0.24,
-    thickness: 1.25,
-    ior: 1.36,
+    transmission: 0.14,
+    thickness: 1.2,
+    ior: 1.35,
     attenuationColor: new THREE.Color('#7de0c2'),
-    attenuationDistance: 1.5,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.35,
-    sheen: 0.35,
+    attenuationDistance: 1.6,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.45,
+    sheen: 0.45,
     sheenColor: new THREE.Color('#ffffff'),
-    sheenRoughness: 0.5,
+    sheenRoughness: 0.55,
   });
 
   const mesh = new THREE.Mesh(geo, material);
@@ -512,44 +523,41 @@ function buildSquishyCloud() {
   return { mesh, attachments };
 }
 
+/**
+ * Patte de Chat — Mode TABA SQUISHY (silicone gel bonbon brillant et translucide).
+ */
 function buildSquishyPaw() {
   const geo = createWeldedUnitCube(16); // 3072 triangles
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
 
-  const baseColor = new THREE.Color('#ffd3e2');
-  const beanColor = new THREE.Color('#ff8bb3');
+  const baseColor = new THREE.Color('#ffdce8');
+  const beanColor = new THREE.Color('#ff6fa2');
   const tmpColor = new THREE.Color();
 
-  // Position des 4 coussinets d'orteils + coussinet central sur le dessus
   const beans = [
-    { x: -0.62, z: -0.34, rx: 0.26, rz: 0.29, h: 0.21 },
-    { x: -0.22, z: -0.56, rx: 0.26, rz: 0.30, h: 0.23 },
-    { x: 0.22, z: -0.56, rx: 0.26, rz: 0.30, h: 0.23 },
-    { x: 0.62, z: -0.34, rx: 0.26, rz: 0.29, h: 0.21 },
+    { x: -0.62, z: -0.34, rx: 0.26, rz: 0.29, h: 0.22 },
+    { x: -0.22, z: -0.56, rx: 0.26, rz: 0.30, h: 0.24 },
+    { x: 0.22, z: -0.56, rx: 0.26, rz: 0.30, h: 0.24 },
+    { x: 0.62, z: -0.34, rx: 0.26, rz: 0.29, h: 0.22 },
   ];
-  const palm = { x: 0.0, z: 0.22, rx: 0.56, rz: 0.44, h: 0.22 };
+  const palm = { x: 0.0, z: 0.22, rx: 0.56, rz: 0.44, h: 0.23 };
 
   for (let i = 0; i < pos.count; i++) {
     const [sx, sy, sz] = cubeToSphere(pos.getX(i), pos.getY(i), pos.getZ(i));
 
-    // Silhouette globale moelleuse de patte de chat
     let x = sx * 1.18;
-    let y = sy * 0.52;
+    let y = sy * 0.54;
     let z = sz * 1.08;
 
-    // Légère forme de coussin élargi à l'avant
     const frontFactor = Math.max(0, -sz);
     x *= 1 + frontFactor * 0.06;
 
-    // Base plate posée sur la planche
     if (y < -0.28) {
       y = -0.28 + (y + 0.28) * 0.2;
     }
 
     let padWeight = 0;
-
-    // Relief des coussinets sur la face supérieure
     if (sy > 0.02) {
       const topMask = Math.min(1, sy * 2.2);
 
@@ -562,7 +570,6 @@ function buildSquishyPaw() {
         padWeight = Math.max(padWeight, bump);
       }
 
-      // Coussinet central légèrement en cœur
       const px = (x - palm.x) / palm.rx;
       const pz = (z - palm.z - Math.abs(px) * 0.14) / palm.rz;
       const pd2 = px * px + pz * pz;
@@ -573,8 +580,7 @@ function buildSquishyPaw() {
 
     pos.setXYZ(i, x, y, z);
 
-    // Transition douce de couleur entre la patte rose lait et les coussinets fraise
-    const colorMix = THREE.MathUtils.smoothstep(padWeight, 0.24, 0.62);
+    const colorMix = THREE.MathUtils.smoothstep(padWeight, 0.22, 0.6);
     tmpColor.copy(baseColor).lerp(beanColor, colorMix);
     colors[i * 3] = tmpColor.r;
     colors[i * 3 + 1] = tmpColor.g;
@@ -584,27 +590,27 @@ function buildSquishyPaw() {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   finalizeDeformableGeometry(geo, 0.42);
 
+  // Matériau Taba Squishy : gel silicone bonbon ultra brillant et translucide
   const material = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     vertexColors: true,
-    roughness: 0.36,
+    roughness: 0.08,
     metalness: 0.0,
-    transmission: 0.2,
-    thickness: 1.15,
-    ior: 1.38,
-    attenuationColor: new THREE.Color('#ff96b8'),
-    attenuationDistance: 1.4,
-    clearcoat: 0.2,
-    clearcoatRoughness: 0.28,
-    sheen: 0.35,
-    sheenColor: new THREE.Color('#fff5f9'),
+    transmission: 0.66,
+    thickness: 1.45,
+    ior: 1.44,
+    attenuationColor: new THREE.Color('#ff84b2'),
+    attenuationDistance: 1.15,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    sheen: 0.25,
+    sheenColor: new THREE.Color('#fff0f6'),
   });
 
   const mesh = new THREE.Mesh(geo, material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
 
-  // Petit visage discret sur le devant du coussinet principal
   const attachments = createKawaiiFaceAttachments({
     eyeSpacing: 0.22,
     eyeY: 0.36,
@@ -618,6 +624,64 @@ function buildSquishyPaw() {
   return { mesh, attachments };
 }
 
+/**
+ * Mochi Bonbon — Mode TABA SQUISHY (gelée pêche-mangue bonbon rebondissante).
+ */
+function buildSquishyMochi() {
+  const geo = createWeldedUnitCube(16); // 3072 triangles
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const [sx, sy, sz] = cubeToSphere(pos.getX(i), pos.getY(i), pos.getZ(i));
+
+    // Forme de mochi / bonbon gelée très dodu et rebondi
+    const squash = 1.0 + (1.0 - sy * sy) * 0.14;
+    let x = sx * 1.12 * squash;
+    let z = sz * 1.06 * squash;
+    let y = sy * 0.74;
+
+    if (y < -0.44) {
+      y = -0.44 + (y + 0.44) * 0.16;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+
+  finalizeDeformableGeometry(geo, 0.42);
+
+  // Gel bonbon pêche translucide brillant
+  const material = new THREE.MeshPhysicalMaterial({
+    color: '#ffcab0',
+    roughness: 0.07,
+    metalness: 0.0,
+    transmission: 0.74,
+    thickness: 1.55,
+    ior: 1.45,
+    attenuationColor: new THREE.Color('#ff8c5a'),
+    attenuationDistance: 1.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    sheen: 0.2,
+    sheenColor: new THREE.Color('#fff5ea'),
+  });
+
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  const attachments = createKawaiiFaceAttachments({
+    eyeSpacing: 0.26,
+    eyeY: 0.58,
+    eyeZ: 1.06,
+    eyeRadius: 0.068,
+    cheekOffset: 0.17,
+    cheekY: 0.49,
+    smileY: 0.50,
+  });
+
+  return { mesh, attachments };
+}
+
 function buildSquishyStrawberry() {
   const geo = createWeldedUnitCube(16); // 3072 triangles
   const pos = geo.attributes.position;
@@ -625,16 +689,13 @@ function buildSquishyStrawberry() {
   for (let i = 0; i < pos.count; i++) {
     const [sx, sy, sz] = cubeToSphere(pos.getX(i), pos.getY(i), pos.getZ(i));
 
-    // Profil fraise dodue : épaules généreuses en haut, pointe toute douce en bas/haut
-    // On la pose bien stable avec un ventre tout rond et un petit sommet tendre
-    const t = sy * 0.5 + 0.5; // 0 en bas, 1 en haut
+    const t = sy * 0.5 + 0.5;
     const profile = 0.72 + Math.sin(t * Math.PI * 0.88 + 0.22) * 0.44 - Math.pow(t, 2.6) * 0.28;
 
     let x = sx * profile * 1.05;
     let z = sz * profile * 1.05;
     let y = sy * 0.94;
 
-    // Base légèrement aplatie pour la stabilité sur la planche
     if (y < -0.62) {
       y = -0.62 + (y + 0.62) * 0.24;
     }
@@ -647,16 +708,16 @@ function buildSquishyStrawberry() {
   const material = new THREE.MeshPhysicalMaterial({
     map: createStrawberryTexture(),
     color: '#ffffff',
-    roughness: 0.4,
+    roughness: 0.46,
     metalness: 0.0,
-    transmission: 0.2,
-    thickness: 1.2,
-    ior: 1.37,
+    transmission: 0.14,
+    thickness: 1.15,
+    ior: 1.35,
     attenuationColor: new THREE.Color('#ff9d8a'),
-    attenuationDistance: 1.4,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.35,
-    sheen: 0.32,
+    attenuationDistance: 1.5,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.42,
+    sheen: 0.4,
     sheenColor: new THREE.Color('#fff0ea'),
   });
 
@@ -674,12 +735,11 @@ function buildSquishyStrawberry() {
     smileY: 0.63,
   });
 
-  // Couronne de feuilles vert menthe pastel fixée au sommet de la fraise
   const crownGroup = new THREE.Group();
   const leafMat = new THREE.MeshPhysicalMaterial({
     color: '#8ee0b5',
-    roughness: 0.42,
-    clearcoat: 0.15,
+    roughness: 0.44,
+    clearcoat: 0.12,
   });
 
   const leafGeo = new THREE.SphereGeometry(0.18, 10, 8);
@@ -738,7 +798,6 @@ function buildButterSalted() {
 
   for (let i = 0; i < pos.count; i++) {
     const [sx, sy, sz] = cubeToSphere(pos.getX(i), pos.getY(i), pos.getZ(i));
-    // Motte ovale artisanale bien bombée
     let x = sx * 1.18;
     let z = sz * 0.92;
     let y = sy * 0.62;
@@ -771,21 +830,18 @@ function buildButterSalted() {
 }
 
 function buildWaxPuck(hexColor) {
-  // 18 subdivisions par face = 3888 triangles : idéal pour un relief de sceau très net à 60 FPS
-  const geo = createWeldedUnitCube(18);
+  const geo = createWeldedUnitCube(18); // 3888 triangles
   const pos = geo.attributes.position;
 
   for (let i = 0; i < pos.count; i++) {
     const [sx, sy, sz] = cubeToSphere(pos.getX(i), pos.getY(i), pos.getZ(i));
 
-    // Galet de cire épais, organique et bombé prêt à être pressé
     const rHoriz = Math.hypot(sx, sz);
     const edgeSoft = 1.0 + Math.sin(Math.atan2(sz, sx) * 3.0) * 0.015;
     let x = sx * 1.06 * edgeSoft;
     let z = sz * 1.06 * edgeSoft;
     let y = sy * 0.42;
 
-    // Aplatir légèrement le dessous pour reposer à plat, garder le dessus bien bombé
     if (y < -0.22) {
       y = -0.22 + (y + 0.22) * 0.14;
     } else if (y > 0.18) {
@@ -850,6 +906,9 @@ export function createStudioObject(objectId) {
     case 'squishy-paw':
       built = buildSquishyPaw();
       break;
+    case 'squishy-mochi':
+      built = buildSquishyMochi();
+      break;
     case 'squishy-strawberry':
       built = buildSquishyStrawberry();
       break;
@@ -888,8 +947,7 @@ export function createStudioObject(objectId) {
 }
 
 /**
- * Outil 3D : Tampon Sceau miniature (manche en bois pastel + tête laiton doré doux).
- * La face inférieure de la tête du sceau est exactement à y = 0 dans son repère local.
+ * Outil 3D : Tampon Sceau miniature (manche bois pastel + tête laiton doré).
  */
 export function createStampToolMesh() {
   const group = new THREE.Group();
@@ -908,19 +966,16 @@ export function createStampToolMesh() {
     clearcoatRoughness: 0.25,
   });
 
-  // Tête cylindrique du sceau (rayon = 0.66)
   const head = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.66, 0.22, 32), brassMat);
   head.position.y = 0.11;
   head.castShadow = true;
   group.add(head);
 
-  // Collerette dorée
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.18, 20), brassMat);
   collar.position.y = 0.30;
   collar.castShadow = true;
   group.add(collar);
 
-  // Manche tourné doux
   const profile = [
     new THREE.Vector2(0.0, 0.38),
     new THREE.Vector2(0.16, 0.38),
@@ -935,7 +990,6 @@ export function createStampToolMesh() {
   handle.castShadow = true;
   group.add(handle);
 
-  // Petit médaillon indicateur sur le dessus du manche
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), brassMat);
   cap.scale.set(1.2, 0.5, 1.2);
   cap.position.y = 1.50;
@@ -946,7 +1000,6 @@ export function createStampToolMesh() {
 
 /**
  * Outil 3D : Couteau à beurre / Spatule kawaii.
- * Le tranchant actif est centré près de l'origine (0, 0, 0).
  */
 export function createKnifeToolMesh() {
   const group = new THREE.Group();
@@ -970,13 +1023,11 @@ export function createKnifeToolMesh() {
     metalness: 0.72,
   });
 
-  // Pivot incliné pour que la lame coupe en diagonale de manière naturelle
   const rig = new THREE.Group();
   rig.rotation.x = 0.25;
   rig.rotation.z = -0.35;
   group.add(rig);
 
-  // Lame arrondie de couteau à beurre
   const bladeShape = new THREE.Shape();
   bladeShape.moveTo(0, 0);
   bladeShape.lineTo(0.85, 0.02);
@@ -998,13 +1049,11 @@ export function createKnifeToolMesh() {
   blade.castShadow = true;
   rig.add(blade);
 
-  // Virole dorée
   const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.12, 14), ferruleMat);
   ferrule.position.set(-0.34, 0.48, 0);
   ferrule.rotation.z = Math.PI / 2 - 0.42;
   rig.add(ferrule);
 
-  // Manche pastel arrondi
   const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.62, 8, 16), handleMat);
   handle.position.set(-0.74, 0.66, 0);
   handle.rotation.z = Math.PI / 2 - 0.42;

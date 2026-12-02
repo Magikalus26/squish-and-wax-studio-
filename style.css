@@ -221,7 +221,7 @@ body {
 /* --- Barre de motif pour l'outil Sceau --- */
 .stamp-motif-bar {
   position: fixed;
-  bottom: calc(134px + var(--safe-bottom));
+  bottom: calc(174px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -278,16 +278,91 @@ body {
 /* --- Dock inférieur --- */
 .bottom-dock {
   position: fixed;
-  bottom: calc(12px + var(--safe-bottom));
+  bottom: calc(10px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: min(94vw, 500px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   z-index: 20;
   pointer-events: none;
+}
+
+/* --- Pilules Coque de Cire (Tremper Cire + Givrer) --- */
+.wax-action-strip {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.icon-sm {
+  width: 15px;
+  height: 15px;
+}
+
+.wax-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 250, 246, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 4px 14px rgba(126, 86, 76, 0.11);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.22s ease, opacity 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.wax-pill:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.wax-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wax-pill.has-layers {
+  background: #fff6f9;
+  box-shadow: 0 6px 18px rgba(214, 118, 152, 0.18);
+}
+
+.layer-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(126, 86, 76, 0.1);
+  color: var(--ink);
+  font-size: 0.69rem;
+  font-weight: 700;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.wax-pill.has-layers .layer-badge {
+  background: #f08cb2;
+  color: #ffffff;
+}
+
+.wax-pill-frost[aria-pressed='true'] {
+  background: linear-gradient(135deg, #dcf0ff 0%, #e9f6ff 100%);
+  color: #2f5b7c;
+  border-color: rgba(164, 212, 247, 0.95);
+  box-shadow: 0 6px 18px rgba(96, 165, 218, 0.24);
 }
 
 .variant-strip {
@@ -474,6 +549,6 @@ body {
   }
 
   .stamp-motif-bar {
-    bottom: calc(126px + var(--safe-bottom));
+    bottom: calc(166px + var(--safe-bottom));
   }
 }
