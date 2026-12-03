@@ -259,32 +259,33 @@ export class AsmrAudioEngine {
   }
 
   /**
-   * Son sec et croustillant haute fréquence lorsque les écailles de cire givrée se brisent !
+   * Son sec et croustillant haute fréquence : plusieurs clics rapides + bruit blanc filtré aigu
+   * à chaque fois que la cire givrée se brise en écailles !
    */
-  triggerWaxCrack(shardCount = 3, layers = 2) {
+  triggerWaxCrack(shardCount = 12, layers = 2) {
     if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const thicknessBoost = 0.75 + Math.min(5, layers) * 0.12;
-    const bursts = Math.min(6, Math.max(2, shardCount + 1));
+    const thicknessBoost = 0.85 + Math.min(5, layers) * 0.14;
+    const clicks = Math.min(8, Math.max(5, Math.round(shardCount * 0.55)));
 
-    for (let i = 0; i < bursts; i++) {
-      const delay = i === 0 ? 0 : (0.008 + Math.random() * 0.034) * i;
+    for (let i = 0; i < clicks; i++) {
+      const delay = i === 0 ? 0 : 0.009 * i + Math.random() * 0.018;
       const t0 = now + delay;
 
-      // 1) Rafale sèche haute fréquence (le "CRAC" cassant)
+      // 1) Rafale de bruit blanc filtré très aigu (craquement sec et croustillant)
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
 
       const hp = this.ctx.createBiquadFilter();
-      hp.type = 'bandpass';
-      hp.frequency.value = 2900 + Math.random() * 3400 - layers * 160;
-      hp.Q.value = 1.4 + Math.random() * 1.4;
+      hp.type = 'highpass';
+      hp.frequency.value = 3200 + Math.random() * 2600 - layers * 140;
+      hp.Q.value = 1.6;
 
       const gain = this.ctx.createGain();
-      const dur = 0.016 + Math.random() * 0.022;
-      const amp = (0.24 + Math.random() * 0.16) * thicknessBoost * (i === 0 ? 1.15 : 0.78);
+      const dur = 0.014 + Math.random() * 0.022;
+      const amp = (0.34 + Math.random() * 0.18) * thicknessBoost * (i === 0 ? 1.25 : 0.85);
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(amp, t0 + 0.0022);
+      gain.gain.linearRampToValueAtTime(amp, t0 + 0.0018);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
       src.connect(hp);
@@ -292,48 +293,43 @@ export class AsmrAudioEngine {
       gain.connect(this.masterGain);
       src.start(t0, Math.random() * 2.4, dur + 0.01);
 
-      // 2) Corps croustillant médium-aigu (épaisseur de la coque)
-      if (i < 2) {
-        const bodySrc = this.ctx.createBufferSource();
-        bodySrc.buffer = this.noiseBuffer;
+      // 2) Clic sec cassant (impulsion aiguë rapide façon coquille qui claque)
+      const snapOsc = this.ctx.createOscillator();
+      snapOsc.type = 'triangle';
+      const fStart = 2400 + Math.random() * 2200;
+      snapOsc.frequency.setValueAtTime(fStart, t0);
+      snapOsc.frequency.exponentialRampToValueAtTime(fStart * 0.25, t0 + 0.014);
 
-        const bp = this.ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = 1150 + Math.random() * 850;
-        bp.Q.value = 2.0;
+      const snapGain = this.ctx.createGain();
+      snapGain.gain.setValueAtTime(0.0001, t0);
+      snapGain.gain.linearRampToValueAtTime(0.16 * thicknessBoost, t0 + 0.0012);
+      snapGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.016);
 
-        const bGain = this.ctx.createGain();
-        const bDur = 0.032 + layers * 0.006;
-        bGain.gain.setValueAtTime(0.0001, t0);
-        bGain.gain.linearRampToValueAtTime(0.14 * thicknessBoost, t0 + 0.003);
-        bGain.gain.exponentialRampToValueAtTime(0.0001, t0 + bDur);
-
-        bodySrc.connect(bp);
-        bp.connect(bGain);
-        bGain.connect(this.masterGain);
-        bodySrc.start(t0, Math.random() * 2.2, bDur + 0.01);
-      }
+      snapOsc.connect(snapGain);
+      snapGain.connect(this.masterGain);
+      snapOsc.start(t0);
+      snapOsc.stop(t0 + 0.02);
     }
 
-    // 3) Petits tintements secs des écailles tombant sur la planche en bois
-    const clinks = Math.min(3, Math.max(1, Math.floor(shardCount * 0.7)));
+    // 3) Petits rebonds secs des écailles tombant sur la table en bois
+    const clinks = Math.min(5, Math.max(3, Math.floor(shardCount * 0.35)));
     for (let k = 0; k < clinks; k++) {
-      const landTime = now + 0.18 + k * 0.075 + Math.random() * 0.09;
+      const landTime = now + 0.22 + k * 0.06 + Math.random() * 0.1;
       const osc = this.ctx.createOscillator();
       osc.type = 'triangle';
-      const f = 920 + Math.random() * 580;
+      const f = 1050 + Math.random() * 750;
       osc.frequency.setValueAtTime(f, landTime);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.42, landTime + 0.025);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.4, landTime + 0.024);
 
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, landTime);
-      g.gain.linearRampToValueAtTime(0.032 * thicknessBoost, landTime + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, landTime + 0.03);
+      g.gain.linearRampToValueAtTime(0.045 * thicknessBoost, landTime + 0.0018);
+      g.gain.exponentialRampToValueAtTime(0.0001, landTime + 0.028);
 
       osc.connect(g);
       g.connect(this.masterGain);
       osc.start(landTime);
-      osc.stop(landTime + 0.035);
+      osc.stop(landTime + 0.032);
     }
   }
 

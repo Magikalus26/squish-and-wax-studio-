@@ -7,13 +7,14 @@ import {
   createKnifeToolMesh,
   createFingerCursorMesh,
 } from './objects.js';
-import { MeshDeformer, ShavingSystem, WaxShellSystem } from './deform.js';
+import { MeshDeformer } from './deform.js';
+import { ShavingSystem, WaxShellSystem } from './physics.js';
 import { AsmrAudioEngine } from './audio.js';
 
-// --- État principal du studio ---
+// --- État principal du studio (Patte de Chat Taba par défaut !) ---
 const state = {
   category: 'squishy',
-  objectId: 'squishy-cloud',
+  objectId: 'squishy-paw',
   tool: 'finger', // 'finger' | 'stamp' | 'knife'
   stampMotif: 'star', // 'star' | 'heart'
   cameraFree: false,
@@ -161,15 +162,20 @@ function loadStudioObject(objectId, playSound = true) {
   state.category = built.meta.category;
 
   studio.scene.add(built.root);
-  deformer = new MeshDeformer(built.mesh, built.meta.mode, built.attachments);
-  waxShell = new WaxShellSystem(studio.scene, built.root, deformer, built.meta.waxDipColor);
+  deformer = new MeshDeformer(built.deformableMeshes, built.meta.mode, built.attachments);
+  waxShell = new WaxShellSystem(
+    studio.scene,
+    built.root,
+    built.deformableMeshes,
+    built.meta.waxDipColor
+  );
 
   shavings.setStyle(built.meta.shavingColor, built.meta.materialKind === 'wax');
   studio.setTheme(built.meta.category);
 
-  triggerBounceAnim(0.55, 0.14, 0.52);
-  built.root.position.y = 0.55;
-  built.root.scale.set(0.84, 1.18, 0.84);
+  triggerBounceAnim(0.52, 0.13, 0.48);
+  built.root.position.y = 0.52;
+  built.root.scale.set(0.86, 1.15, 0.86);
 
   pointer.isDown = false;
   pointer.activeId = null;
@@ -192,9 +198,9 @@ function resetCurrentObject() {
   deformer.reset();
   if (waxShell) waxShell.reset();
 
-  triggerBounceAnim(0.45, 0.13, 0.48);
-  currentObj.root.position.y = 0.45;
-  currentObj.root.scale.set(0.86, 1.16, 0.86);
+  triggerBounceAnim(0.42, 0.12, 0.46);
+  currentObj.root.position.y = 0.42;
+  currentObj.root.scale.set(0.88, 1.14, 0.88);
 
   ui.btnReset.classList.remove('is-popping');
   void ui.btnReset.offsetWidth;
@@ -253,9 +259,10 @@ function syncWaxUI() {
     ui.waxLayerCount.style.backgroundColor = '';
   }
 
+  // Active immédiatement le bouton Givrer dès qu'il y a au moins 1 couche intacte !
   ui.btnFrostWax.disabled = !hasShell;
   ui.btnFrostWax.setAttribute('aria-pressed', String(hasShell && frosted));
-  ui.frostWaxLabel.textContent = hasShell && frosted ? 'Givré' : 'Givrer';
+  ui.frostWaxLabel.textContent = hasShell && frosted ? 'Givré ❄' : 'Givrer';
 }
 
 function syncUI() {
@@ -346,28 +353,35 @@ ui.stampMotifBar.addEventListener('click', (e) => {
   syncUI();
 });
 
-// Bouton "Tremper Cire" (1 à 5 couches)
+// Bouton "Tremper Cire" : dès le 1er clic, vraie coque 3D dégoulinante + activation de Givrer !
 ui.btnDipWax.addEventListener('click', () => {
   audio.unlock();
-  if (!waxShell) return;
+  if (!waxShell || !currentObj) return;
+
+  // Remet brièvement le root à l'échelle neutre pour un shrink-wrap parfaitement ajusté au 1er trempage
+  if (spawnAnim.active) {
+    spawnAnim.active = false;
+    currentObj.root.position.y = 0;
+    currentObj.root.scale.set(1, 1, 1);
+  }
 
   const { layers, changed } = waxShell.dipLayer();
   if (changed) {
     audio.triggerWaxDip(layers);
-    triggerBounceAnim(0.14, 0.075, 0.34);
+    triggerBounceAnim(0.12, 0.065, 0.3);
     if (layers === 1) {
-      showHint('Cire tiède (1/5) • Touchez ou cliquez sur Givrer !', 2600);
+      showHint('Coque de cire (1/5) • Cliquez sur Givrer pour la rendre cassante !', 2800);
     } else if (layers === 5) {
-      showHint('Coque épaisse (5/5) • Givrez-la pour un gros craquage !', 2600);
+      showHint('Coque épaisse (5/5) • Cliquez sur Givrer pour le gros CRAC !', 2600);
     }
   } else {
     audio.triggerUiTap(0.85);
-    showHint('Maximum 5 couches atteint • Cliquez sur Givrer !', 2000);
+    showHint('5/5 couches • Cliquez sur Givrer pour faire craquer la cire !', 2200);
   }
   syncWaxUI();
 });
 
-// Bouton "Givrer (Rendre cassant)"
+// Bouton "Givrer" : passe la coque en mat givré cristallin + mode Cassant
 ui.btnFrostWax.addEventListener('click', () => {
   audio.unlock();
   if (!waxShell || !waxShell.hasIntactShell()) return;
@@ -375,10 +389,10 @@ ui.btnFrostWax.addEventListener('click', () => {
   const isNowFrosted = waxShell.toggleFrost();
   if (isNowFrosted) {
     audio.triggerFrostChill();
-    showHint('Coque givrée ! Appuyez pour faire craquer la cire', 2600);
+    showHint('Cire givrée cassante ! Touchez pour faire éclater les écailles', 2800);
   } else {
     audio.triggerUiTap(0.95);
-    showHint('Cire réchauffée • Elle redevient molle', 1900);
+    showHint('Cire réchauffée • Elle redevient molle', 1800);
   }
   syncWaxUI();
 });
@@ -428,8 +442,8 @@ function raycastActiveObject() {
   if (!currentObj) return null;
   raycaster.setFromCamera(pointer.ndc, studio.camera);
   const targets = waxShell && waxShell.hasIntactShell()
-    ? [waxShell.shellMesh, currentObj.mesh]
-    : [currentObj.mesh];
+    ? [waxShell.shellMesh, ...currentObj.deformableMeshes]
+    : currentObj.deformableMeshes;
   const hits = raycaster.intersectObjects(targets, false);
   return hits.length > 0 ? hits[0] : null;
 }
@@ -449,8 +463,25 @@ function getWorldHitNormal(hit, outNormal) {
   return outNormal;
 }
 
+/**
+ * Tente un CRAC spectaculaire si le joueur touche de la cire givrée :
+ * troue la coque + explose 10 à 15 écailles 3D + joue le son sec croustillant !
+ */
+function tryTriggerFrostedCrack(worldPoint, worldNormal, radius = 0.64) {
+  if (!waxShell || !waxShell.hasIntactShell() || !waxShell.frosted) {
+    return false;
+  }
+  const res = waxShell.crackAtWorldPoint(worldPoint, worldNormal, radius);
+  if (res.cracked) {
+    audio.triggerWaxCrack(res.shardCount, waxShell.layers);
+    syncWaxUI();
+    return true;
+  }
+  return false;
+}
+
 function endPointerInteraction() {
-  if (pointer.isDown && deformer?.isElasticLike() && deformer.maxSquishDepth > 0.22) {
+  if (pointer.isDown && deformer?.isElasticLike() && deformer.maxSquishDepth > 0.18) {
     audio.triggerSquishRelease(deformer.maxSquishDepth, currentObj?.meta.mode === 'taba');
   }
 
@@ -459,10 +490,6 @@ function endPointerInteraction() {
   pointer.hasHit = false;
   pointer.hasPrevKnife = false;
   pointer.speed = 0;
-
-  if (waxShell) {
-    waxShell.resetStress();
-  }
 
   if (pointer.stampActive) {
     pointer.stampActive = false;
@@ -534,9 +561,14 @@ canvas.addEventListener('pointerdown', (e) => {
     pointer.hitPoint.copy(hit.point);
     getWorldHitNormal(hit, pointer.hitNormal);
 
+    // CRAC INSTANTANÉ dès l'appui sur de la cire givrée !
+    if (waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
+      tryTriggerFrostedCrack(pointer.hitPoint, pointer.hitNormal, 0.66);
+    }
+
     if (state.tool === 'knife') {
       pointer.knifePlaneY = Math.max(0.22, hit.point.y);
-      currentObj.mesh.worldToLocal(_vecA.copy(hit.point));
+      currentObj.root.worldToLocal(_vecA.copy(hit.point));
       pointer.prevKnifeLocal.copy(_vecA);
       pointer.hasPrevKnife = true;
       knifeToolMesh.visible = true;
@@ -574,7 +606,9 @@ canvas.addEventListener('pointermove', (e) => {
     let worldPt = null;
     if (hit) {
       worldPt = hit.point;
+      getWorldHitNormal(hit, pointer.hitNormal);
       pointer.knifePlaneY = THREE.MathUtils.lerp(pointer.knifePlaneY, Math.max(0.2, hit.point.y), 0.25);
+      tryTriggerFrostedCrack(hit.point, pointer.hitNormal, 0.56);
     } else if (pointer.hasPrevKnife && raycastHorizontalPlane(pointer.knifePlaneY, _vecB)) {
       if (_vecB.length() < 1.9) {
         worldPt = _vecB;
@@ -582,23 +616,14 @@ canvas.addEventListener('pointermove', (e) => {
     }
 
     if (worldPt && currentObj && deformer) {
-      const currLocal = currentObj.mesh.worldToLocal(_vecC.copy(worldPt));
+      const currLocal = currentObj.root.worldToLocal(_vecC.copy(worldPt));
       if (!pointer.hasPrevKnife) {
         pointer.prevKnifeLocal.copy(currLocal);
         pointer.hasPrevKnife = true;
       } else {
         const moveDist = currLocal.distanceTo(pointer.prevKnifeLocal);
         if (moveDist > 0.012) {
-          // Si la coque est givrée, la lame fait éclater les écailles sur son passage
-          if (waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
-            const crackRes = waxShell.interactFrostedShell(currLocal, 0.34, 0.04, true);
-            if (crackRes.crackedCount > 0) {
-              audio.triggerWaxCrack(crackRes.crackedCount, waxShell.layers);
-              syncWaxUI();
-            }
-          }
-
-          const carved = deformer.applyKnifeSlice(pointer.prevKnifeLocal, currLocal, 0.19, 0.28);
+          const carved = deformer.applyKnifeSlice(pointer.prevKnifeLocal, currLocal, 0.19, 0.26);
 
           const dirX = currLocal.x - pointer.prevKnifeLocal.x;
           const dirZ = currLocal.z - pointer.prevKnifeLocal.z;
@@ -644,6 +669,11 @@ canvas.addEventListener('pointermove', (e) => {
     pointer.hitPoint.copy(hit.point);
     getWorldHitNormal(hit, pointer.hitNormal);
 
+    // En glissant sur la cire givrée restante, on fait éclater d'autres écailles en chaîne !
+    if (hit.object === waxShell?.shellMesh && waxShell.frosted) {
+      tryTriggerFrostedCrack(hit.point, pointer.hitNormal, 0.6);
+    }
+
     fingerCursorMesh.visible = true;
     fingerCursorMesh.position.copy(hit.point).addScaledVector(pointer.hitNormal, 0.02);
     _quat.setFromUnitVectors(_zAxis, pointer.hitNormal);
@@ -681,21 +711,25 @@ window.addEventListener('resize', () => {
 });
 
 /**
- * Applique la pression du doigt sur le cœur mou (Slow-Rise, Taba ou Plastique).
+ * Applique la pression du doigt sur le cœur mou (Taba, Slow-Rise ou Plastique).
  */
-function applyCoreFingerPress(localPt, localNorm, dt, strengthScale = 1.0) {
+function applyCoreFingerPress(localPt, localNorm, dt) {
   const mode = currentObj.meta.mode;
   const hasWarmWax = waxShell && waxShell.hasIntactShell() && !waxShell.frosted;
 
   if (mode === 'slow-rise' || mode === 'taba') {
     const isTaba = mode === 'taba';
-    const depth = deformer.applySquish(localPt, localNorm, 0.56, 0.36 * strengthScale, dt);
+    const depth = deformer.applySquish(localPt, localNorm, 0.58, 0.25, dt);
     if (hasWarmWax) {
-      audio.updateWaxPress(0.22 + depth * 0.35, pointer.speed);
+      waxShell.applyWarmSquish(localPt, localNorm, 0.62, 0.17);
+      audio.updateWaxPress(0.2 + depth * 0.32, pointer.speed);
     }
     audio.updateSquish(Math.max(0.16, pointer.speed), depth, isTaba);
   } else {
-    const energy = deformer.applyPlasticPress(localPt, localNorm, 0.44, 0.28 * strengthScale, dt);
+    const energy = deformer.applyPlasticPress(localPt, localNorm, 0.44, 0.25, dt);
+    if (hasWarmWax) {
+      waxShell.applyWarmSquish(localPt, localNorm, 0.52, 0.14);
+    }
     if (currentObj.meta.materialKind === 'wax' || hasWarmWax) {
       audio.updateWaxPress(0.32 + energy * 0.5, pointer.speed);
     } else {
@@ -733,35 +767,11 @@ function animate(now) {
 
   if (currentObj && deformer && !state.cameraFree) {
     if (pointer.isDown && state.tool === 'finger' && pointer.hasHit) {
-      const localPt = currentObj.mesh.worldToLocal(_vecA.copy(pointer.hitPoint));
+      const localPt = currentObj.root.worldToLocal(_vecA.copy(pointer.hitPoint));
       const localNorm = _vecB.copy(pointer.hitNormal).normalize();
 
-      // Vérifie si une coque de cire GIVRÉE recouvre cette zone
-      if (waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
-        const crackRes = waxShell.interactFrostedShell(localPt, 0.46, dt, false);
-
-        if (crackRes.resisting) {
-          // Fraction de seconde de résistance craquante avant rupture
-          audio.triggerFrostStress();
-          applyCoreFingerPress(localPt, localNorm, dt, 0.12);
-          isHoldingCore = true;
-        } else if (crackRes.crackedCount > 0) {
-          // CRAC ! Les écailles givrées éclatent et révèlent le cœur mou
-          audio.triggerWaxCrack(crackRes.crackedCount, waxShell.layers);
-          applyCoreFingerPress(localPt, localNorm, dt, 1.0);
-          isHoldingCore = true;
-          syncWaxUI();
-        } else {
-          // Zone déjà fissurée -> pression directe sur le squishy / beurre dessous
-          applyCoreFingerPress(localPt, localNorm, dt, 1.0);
-          isHoldingCore = true;
-        }
-      } else {
-        // Pas de cire OU cire tiède (s'enfonce mollement avec l'objet sans casser)
-        applyCoreFingerPress(localPt, localNorm, dt, 1.0);
-        isHoldingCore = true;
-      }
-
+      applyCoreFingerPress(localPt, localNorm, dt);
+      isHoldingCore = true;
       pointer.speed *= 0.88;
     }
 
@@ -779,47 +789,37 @@ function animate(now) {
         if (!pointer.stampTouchedSurface && pointer.stampY <= deformer.restMaxY + 0.04) {
           pointer.stampTouchedSurface = true;
           audio.triggerStampContact(currentObj.meta.materialKind === 'wax' || waxShell?.hasIntactShell());
-        }
 
-        const localCenter = currentObj.mesh.worldToLocal(_vecA.copy(pointer.stampCenter));
-        localCenter.y = Math.max(0.2, pointer.stampY);
-
-        // Si la coque est givrée, le sceau la fait éclater en grand !
-        let stampBlocked = false;
-        if (pointer.stampTouchedSurface && waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
-          const crackRes = waxShell.interactFrostedShell(localCenter, 0.72, dt, false);
-          if (crackRes.resisting) {
-            audio.triggerFrostStress();
-            stampBlocked = true;
-          } else if (crackRes.crackedCount > 0) {
-            audio.triggerWaxCrack(crackRes.crackedCount + 1, waxShell.layers);
-            syncWaxUI();
+          // Si la coque est givrée, le sceau la fait exploser en grand !
+          if (waxShell && waxShell.hasIntactShell() && waxShell.frosted) {
+            _vecA.set(pointer.stampCenter.x, pointer.stampY, pointer.stampCenter.z);
+            _vecB.set(0, 1, 0);
+            tryTriggerFrostedCrack(_vecA, _vecB, 0.92);
           }
         }
 
-        if (!stampBlocked) {
-          const pressure = deformer.applyStampPress(
-            localCenter,
-            pointer.stampY,
-            0.66,
-            state.stampMotif,
-            dt
-          );
-          isHoldingCore = true;
+        const localCenter = currentObj.root.worldToLocal(_vecA.copy(pointer.stampCenter));
+        const pressure = deformer.applyStampPress(
+          localCenter,
+          pointer.stampY,
+          0.66,
+          state.stampMotif,
+          dt
+        );
+        isHoldingCore = true;
 
-          if (pointer.stampTouchedSurface) {
-            const isStillDescending = pointer.stampY > minY + 0.005;
-            if (isElastic) {
-              audio.updateSquish(
-                isStillDescending ? 0.45 : 0.06,
-                pressure,
-                currentObj.meta.mode === 'taba'
-              );
-            } else if (currentObj.meta.materialKind === 'wax') {
-              audio.updateWaxPress(isStillDescending ? 0.65 : 0.06, isStillDescending ? 0.35 : 0);
-            } else {
-              audio.updateButterSlice(isStillDescending ? 0.42 : 0.04, false);
-            }
+        if (pointer.stampTouchedSurface) {
+          const isStillDescending = pointer.stampY > minY + 0.005;
+          if (isElastic) {
+            audio.updateSquish(
+              isStillDescending ? 0.45 : 0.06,
+              pressure,
+              currentObj.meta.mode === 'taba'
+            );
+          } else if (currentObj.meta.materialKind === 'wax') {
+            audio.updateWaxPress(isStillDescending ? 0.65 : 0.06, isStillDescending ? 0.35 : 0);
+          } else {
+            audio.updateButterSlice(isStillDescending ? 0.42 : 0.04, false);
           }
         }
       } else if (pointer.stampReturning) {
@@ -841,10 +841,10 @@ function animate(now) {
       }
     }
 
-    // 3. Mise à jour du maillage (Slow-Rise 5-7s / Taba Jiggle / Plastique) + synchronisation coque
+    // 3. Mise à jour du maillage (Slow-Rise / Taba Jiggle / Plastique) + physique des écailles
     const coreMoved = deformer.update(dt, isHoldingCore);
     if (waxShell) {
-      waxShell.update(dt, coreMoved);
+      waxShell.update(dt, coreMoved && !isHoldingCore);
     }
   }
 
